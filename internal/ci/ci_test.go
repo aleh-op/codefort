@@ -35,7 +35,7 @@ func TestOnMatches(t *testing.T) {
 }
 
 // exampleYAML mirrors the spec in issue #14: version, push branch filter, two
-// jobs, `run:` sugar, a raw mooncake `cmd` step, and an explicit empty needs.
+// jobs, `run:` sugar, a raw provision `cmd` step, and an explicit empty needs.
 const exampleYAML = `
 version: "1"
 on:
@@ -50,7 +50,7 @@ jobs:
     needs: []
     steps:
       - run: gofmt -l .
-      - cmd: { argv: ["go", "vet", "./..."] }
+      - cmd: ["go", "vet", "./..."]
 `
 
 func TestParseExample(t *testing.T) {
@@ -127,7 +127,7 @@ func TestTranslateJobPlanRunSugar(t *testing.T) {
 	}
 }
 
-func TestTranslateJobPlanRewritesRawCmdArgv(t *testing.T) {
+func TestTranslateJobPlanPassesRawStepThrough(t *testing.T) {
 	p, err := Parse([]byte(exampleYAML))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
@@ -141,10 +141,8 @@ func TestTranslateJobPlanRewritesRawCmdArgv(t *testing.T) {
 	if err := yaml.Unmarshal(got, &steps); err != nil {
 		t.Fatalf("translated output is not a step list: %v\n%s", err, got)
 	}
-	// lint: step 0 is `run: gofmt -l .` (sugar -> shell), step 1 is
-	// mooncake's raw `cmd: {argv: [...]}` — rewritten to provision's
-	// bare-sequence `cmd: [...]` (the argv: wrapper drops), not passed
-	// through as-is.
+	// lint: step 0 is `run: gofmt -l .` (sugar -> shell), step 1 is a raw
+	// provision `cmd: [...]`, passed through as-is.
 	if _, ok := steps[0]["shell"]; !ok {
 		t.Errorf("step 0 should be a shell step: %#v", steps[0])
 	}
@@ -187,13 +185,28 @@ func TestParseValidationErrors(t *testing.T) {
 		},
 		{
 			name: "run combined with other keys",
-			yaml: `version: "1"` + "\n" + `jobs: {a: {steps: [{run: x, cmd: {argv: [y]}}]}}`,
+			yaml: `version: "1"` + "\n" + `jobs: {a: {steps: [{run: x, cmd: [y]}]}}`,
 			want: "`run` cannot be combined",
 		},
 		{
 			name: "empty run",
 			yaml: `version: "1"` + "\n" + `jobs: {a: {steps: [{run: ""}]}}`,
 			want: "non-empty command",
+		},
+		{
+			name: "mooncake shell shape",
+			yaml: `version: "1"` + "\n" + `jobs: {a: {steps: [{name: n, shell: {cmd: x}}]}}`,
+			want: "`shell: {cmd: ...}` is mooncake's shape",
+		},
+		{
+			name: "mooncake cmd shape",
+			yaml: `version: "1"` + "\n" + `jobs: {a: {steps: [{cmd: {argv: [x]}}]}}`,
+			want: "`cmd: {argv: [...]}` is mooncake's shape",
+		},
+		{
+			name: "mooncake http assert",
+			yaml: `version: "1"` + "\n" + `jobs: {a: {steps: [{assert: {http: {url: "http://x"}}}]}}`,
+			want: "`assert: {http: ...}` is mooncake's shape",
 		},
 		{
 			name: "unknown top-level key",

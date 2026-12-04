@@ -52,7 +52,7 @@ jobs:
   j:
     steps:
       - run: go test ./...
-      - cmd: { argv: ["go", "vet", "./..."] }
+      - cmd: ["go", "vet", "./..."]
 `))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
@@ -73,15 +73,9 @@ jobs:
 	if meta[0].Label != "go test ./..." {
 		t.Errorf("step 0 label = %q, want %q", meta[0].Label, "go test ./...")
 	}
-	// mooncake's `cmd: {argv: [...]}` is rewritten to provision's bare
-	// sequence `cmd: [...]` (the argv: wrapper drops, docs/ops-
-	// provisioning.md's translation table) — action stays "cmd", and the
-	// label is now the real command rather than the old generic "cmd".
-	if meta[1].Action != "cmd" {
-		t.Errorf("step 1 action = %q, want cmd", meta[1].Action)
-	}
-	if meta[1].Label != "go vet ./..." {
-		t.Errorf("step 1 label = %q, want %q", meta[1].Label, "go vet ./...")
+	// A raw provision step passes through; its action names the label.
+	if meta[1].Action != "cmd" || meta[1].Label != "cmd" {
+		t.Errorf("step 1 meta = %+v, want action/label cmd", meta[1])
 	}
 
 	planYAML, err := TranslateJobPlan(p.Jobs["j"])
@@ -102,10 +96,10 @@ jobs:
 	if !ok || len(cmd) != 3 || cmd[0] != "go" || cmd[1] != "vet" || cmd[2] != "./..." {
 		t.Errorf("step 1 cmd = %#v, want [go vet ./...]", steps[1]["cmd"])
 	}
-	// Every emitted shell/cmd step needs an idempotency gate or `validate
+	// Every emitted shell step needs an idempotency gate or `validate
 	// --strict` fails it (provision spec §6.1) — CI steps are exit-code-is-
 	// the-contract, not state changes.
-	if steps[0]["changed_when"] != "false" || steps[1]["changed_when"] != "false" {
+	if steps[0]["changed_when"] != "false" {
 		t.Errorf("steps missing changed_when: false\n%s", planYAML)
 	}
 }

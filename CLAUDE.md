@@ -30,16 +30,19 @@ Go — the everyday loop, no tooling required:
 ```bash
 go build ./...          # compile everything
 go test ./...           # Go tests
-gofmt -w .              # format (same as the `fmt` task)
+gofmt -w .              # format
 go run ./cmd/codefortd   # run the server against ./data/
 ```
 
-**Go quality gate:** `mooncake task ci` — the full lint/vuln/scan/ai-lint/
-arch/dupl gate, from the shared `go-quality` module pinned in `tasks.yml`.
-`mooncake task` lists the rest (`test`, `vet`, `lint`, `vuln`, `ci-fast`,
-`tidy`, …). This is the **last remaining mooncake tie**: mooncake is being
-replaced by provision and everything else has already moved — see
-`docs/ops-provisioning.md`.
+**Go gate:** from the repo root,
+
+```bash
+provision apply tasks/go-tools.yml   # clone go-quality + install its tools (first)
+provision apply tasks/go-ci.yml      # full gate: build, test, tidy, lint, vuln, arch, dupl, deps
+```
+
+`tasks/go-fast.yml` is the pre-commit gate; `go-lint`, `go-vuln`, `go-scan`,
+`go-ai-lint`, … run one stage each (`provision list tasks/`).
 
 **Web gate:** from the repo root,
 
@@ -62,7 +65,7 @@ provision apply tasks/run.yml        # codefortd in the foreground against ./dat
 ```
 
 **CI** (`codefort.yml`) runs two independent jobs in throwaway containers:
-`quality` (`mooncake task ci`) and `web` (the two `ui-*` plans above). Deploy
+`quality` (the two `go-*` plans above) and `web` (the two `ui-*` plans). Deploy
 is deliberately not automated — `provision apply tasks/deploy.yml`.
 
 ## Docs map
@@ -75,7 +78,7 @@ is deliberately not automated — `provision apply tasks/deploy.yml`.
 | `docs/api.md` | The JSON API reference (route table lives in `internal/server/server.go`). |
 | `docs/config.md` | The full `CODEFORT_*` env reference — there is no config file. |
 | `docs/specs.md` | The spec format contract: front-matter, layout, what the parser guarantees. |
-| `docs/ops-provisioning.md` | The mooncake → provision migration; task/command equivalences. |
+| `docs/ops-provisioning.md` | The (finished) mooncake → provision migration; task/command equivalences. |
 | `specs/` | Per-subsystem specs. `specs/constitution.md` is the repo-wide contract every other spec inherits — read it first. |
 | `web/CLAUDE.md` | **Read before touching `web/`** — feature layout, `@/` imports, BEM, `clsx`, Biome, Playwright. |
 | `agent/README.md` | The agent base image and how agent runs are executed. |

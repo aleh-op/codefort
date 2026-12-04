@@ -1,0 +1,25 @@
+description: check out go-quality and install the Go gate's static-analysis toolchain
+
+steps:
+  # The pin lives here and nowhere else in this repo. Bump it in one place.
+  - vars:
+      gq_ref: v0.4.0
+      gq_dir: "{{ home }}/.cache/provision/tools/go-quality"
+
+  - name: "go-quality at {{ gq_ref }}"
+    git:
+      repo: https://github.com/aleh-op/go-quality.git
+      dest: "{{ gq_dir }}"
+      ref: "{{ gq_ref }}"
+
+  # Not a `use:` of goq/tools: a `use:` target is resolved when the plan is
+  # parsed, before the git step above has cloned it (same as ui-tools.yml).
+  # ci/Dockerfile.dev bakes the toolchain, so CI skips the install.
+  - name: install static-analysis tools
+    shell: bash "{{ gq_dir }}/scripts/install-tools.sh"
+    unless: bash "{{ gq_dir }}/scripts/check-tools.sh"
+    timeout: 30m
+
+  - name: verify
+    shell: bash "{{ gq_dir }}/scripts/check-tools.sh"
+    changed_when: "false"

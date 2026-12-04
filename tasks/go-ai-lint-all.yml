@@ -1,0 +1,7 @@
+description: AI-smell sweep over every tracked Go file
+
+# goq/ai-lint. The checkout is tasks/go-tools.yml's job and the pin lives there.
+steps:
+  - name: ai-lint
+    use: "{{ home }}/.cache/provision/tools/go-quality/ai-lint.yml"
+    props: { args: "--all" }

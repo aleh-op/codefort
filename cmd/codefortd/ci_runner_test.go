@@ -648,8 +648,7 @@ func TestRunProvisionPlan(t *testing.T) {
 	// provision prints its JSON stream to stdout even when a step fails and
 	// the process exits non-zero (exit 1 is apply's normal "a step failed"
 	// contract); runProvisionPlan must trust the streamed events, not the
-	// process exit code, the same rule the old parseStepResult had for
-	// mooncake.
+	// process exit code.
 	script := `printf '{"event":"step","index":1,"name":"a","status":"failed","rc":3,"stdout":"boom"}\n{"event":"summary","total":1,"failed":1}\n'; exit 1`
 	var got []provisionEvent
 	summary, err := runProvisionPlan(context.Background(), exec.Command("sh", "-c", script), func(ev provisionEvent) { got = append(got, ev) })

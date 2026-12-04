@@ -1,25 +1,23 @@
 # Ops provisioning — mooncake → provision
 
 Tracks the mooncake → provision migration (`~/projects/futurumlab/provision`)
-in three parts:
+in four parts. **mooncake is gone from codefort** as of the last one.
 
 - **Dev loop (#410, done).** codefort's local dev-loop tasks moved from
   mooncake (`tasks.yml`) to provision's `tasks/` directory of plan/component
   files. See "Layout" through "Validation — done" below.
 - **CI runner (#411, done).** `codefort.yml` jobs execute under provision
   instead of mooncake inside `cmd/codefortd/ci_runner.go`. See "CI runner"
-  below. The goq/tq quality-gate rewrite itself was explicitly excluded from
-  #411 and deferred — `quality`'s job still shells out to `mooncake task ci`
-  (go-quality stays mooncake-only, see below); the `web` job's half of that
-  deferral is done, in the next part.
-- **Quality gate — ts-quality (this section).** web/'s quality gate moved
-  off mooncake's `tasks.yml` (`tq/*`) onto provision's `tasks/ui-*.yml`,
-  because upstream ts-quality's own provision migration dropped
-  mooncake-module compatibility outright (no more `name:`/`version:` keys —
-  provision now *rejects* `name:`). go-quality has not made that jump yet
-  (`goq/*` in `tasks.yml` still has `name:`/`version:` and works fine under
-  mooncake), so `quality`'s job is untouched — this is ts-quality-specific,
-  not a "web gate ports, Go gate doesn't" policy choice.
+  below.
+- **Quality gate — ts-quality (done).** web/'s quality gate moved off
+  mooncake's `tasks.yml` (`tq/*`) onto provision's `tasks/ui-*.yml`.
+- **Quality gate — go-quality, mooncake removed (done).** The Go gate moved
+  to `tasks/go-*.yml`, `tasks.yml` is deleted, the CI images stop carrying a
+  mooncake binary, and the CI translator stops accepting mooncake's step
+  shapes. See the last section.
+
+Sections below are the record of each part as it was done; mentions of
+`tasks.yml` or a still-present mooncake in them are historical.
 
 ## Layout
 
@@ -784,3 +782,92 @@ notable non-mechanical ones:
   standard elsewhere (the CI-runner section flags its own not-yet-done
   items rather than claiming a clean sweep).
 
+
+## Quality gate — go-quality, mooncake removed
+
+### Goal
+
+No live mooncake dependency left in codefort: nothing to install, build,
+bake into an image, or accept as input. `tasks.yml` is deleted.
+
+Unblocked by upstream: go-quality `v0.4.0` (`feat!: presets provision can
+use`) dropped `name:`/`version:` from every preset, the same jump ts-quality
+made, so it is now consumable only by provision.
+
+### Scope
+
+1. **Go gate → `tasks/go-*.yml`.** Same pattern as `tasks/ui-*.yml`:
+   `go-tools.yml` owns the clone and the pin (`gq_ref: v0.4.0`, from
+   `https://github.com/aleh-op/go-quality.git` into
+   `~/.cache/provision/tools/go-quality`); every other file is one `use:`
+   of a preset in that checkout. `go-tools.yml`'s install step is gated
+   `unless:` `scripts/check-tools.sh`, so a box (or image) that already has
+   the toolchain installs nothing.
+
+   | `tasks.yml` (mooncake) | after |
+   |---|---|
+   | `mooncake task ci` | `provision apply tasks/go-tools.yml && provision apply tasks/go-ci.yml` |
+   | `mooncake task ci-fast` | `provision apply tasks/go-fast.yml` |
+   | `lint` / `vuln` / `scan` | `tasks/go-lint.yml` / `go-vuln.yml` / `go-scan.yml` |
+   | `ai-lint` / `ai-lint-all` | `tasks/go-ai-lint.yml` / `go-ai-lint-all.yml` |
+   | `arch-snapshot` / `budget-status` / `dupl` | `tasks/go-arch-snapshot.yml` / `go-budget-status.yml` / `go-dupl.yml` |
+   | `test` / `vet` / `tidy` / `fmt` | *(gone — `go test ./...`, `go vet ./...`, `go mod tidy`, `gofmt -w .`)* |
+
+   The four single-command tasks are dropped, not ported: they wrapped one
+   `go` command each, the same call ts-quality made for its single checks.
+
+2. **CI.** `codefort.yml`'s `quality` job runs the two plans above. The
+   `smoke` job's `assert: {http: …}` steps become `run: curl -sf … | grep
+   -q …` — exactly what the translator used to generate for them.
+
+3. **Translator drops mooncake shapes.** `internal/ci` no longer rewrites
+   `shell: {cmd: …}`, `cmd: {argv: […]}` or `assert: {http: …}`.
+   `Validate` rejects each with an error naming the replacement (`run:` or
+   provision's own shape), so a stale `codefort.yml` fails at parse time
+   with a fix in the message, not inside provision mid-run. Everything else
+   is unchanged: `run:` sugar becomes a shell step, any other raw step
+   passes through to provision untouched.
+
+4. **Images.** `ci/Dockerfile` stops copying a mooncake binary;
+   `tasks/ci-images.yml` stops building one (`mooncake_src` var gone);
+   `ci/README.md`, `ci/.gitignore` and `.gitignore` follow. `curl` stays in
+   the base image — `run:` curl steps need it. `ci/Dockerfile.dev` adds
+   `gosec`, `goda` and `deadcode` (pinned) beside the tools it already
+   bakes, so `go-tools.yml`'s install step is skipped in CI.
+
+5. **Docs.** `CLAUDE.md`, `ROADMAP.md` §2, comments in `codefort.yml`,
+   `ci_runner.go`, `tasks/deploy.yml`, and live `alehatsman` URLs
+   (`README.md`, `web/CLAUDE.md`) → `aleh-op`.
+
+### Out of scope
+
+- `internal/storage/migrations.go` — applied migrations are immutable.
+- The web renderer for historical `mooncake-agent` transcripts — those rows
+  still exist and still load.
+- `docs/plan-*.md` and the earlier sections of this doc — history.
+- Provenance comments that cite mooncake as where a shape came from (the CI
+  event stream, `RunStalled`) — they describe origin, not a dependency.
+- The Go module path `github.com/alehatsman/codefort` — a rename of every
+  import, its own change.
+
+### Edge cases
+
+- **A repo on the server with a mooncake-shaped `codefort.yml`** fails to
+  parse after deploy, with the error naming the fix. Accepted: hard cut,
+  same as the rename.
+- **Old CI image, new pipeline.** Until `tasks/ci-images.yml` is re-run,
+  `codefort-ci-dev:latest` lacks `gosec`/`goda`/`deadcode`, so
+  `go-tools.yml` installs them (`go install @latest` under `GOPATH=/tmp/go`)
+  every run — slow, not broken. Rebuild the images after deploy.
+- **v0.1.2 → v0.4.0 is a gate change, not a pin bump.** `ci` gains `deps`
+  and `structure-ratchet` (both opt-in by committed baseline; codefort has
+  none, so they report and skip), `fast` gains `config-check`. Any new
+  failure is classified before it is fixed.
+
+### Validation
+
+- `go build ./...`, `go test ./...` green.
+- `provision validate --strict` clean on every `tasks/go-*.yml`;
+  `cf ci validate codefort.yml` clean.
+- `provision apply tasks/go-ci.yml` and `tasks/go-fast.yml` run for real.
+- `grep -ri mooncake` over live files hits only the out-of-scope list.

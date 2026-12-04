@@ -1,5 +1,4 @@
-# Mooncake — local state and plan artifacts
-.mooncake/
+# Plan artifacts
 *.plan.json
 *.plan.yaml
 
