@@ -97,13 +97,8 @@ func JobStepMeta(job Job) ([]StepMeta, error) {
 // TranslateJobPlan renders a job's steps as one provision plan document — a
 // top-level YAML sequence (provision spec §3: a plan file's root is a
 // sequence; a component's is a mapping, which `apply`/`plan` would reject
-// here the same way mooncake rejected a `tasks:` map). `run:` sugar and
-// mooncake's own raw shell/cmd/assert-http shapes are rewritten to
-// provision's native syntax (see docs/ops-provisioning.md's CI-runner
-// section for why each rewrite is needed and how); any other raw step — an
-// unrecognized top-level key, or a shell/cmd/assert step already written in
-// provision's own shape — passes through untouched, the same escape hatch
-// the old mooncake translator offered.
+// here). `run:` sugar becomes a provision shell step; any other raw step
+// passes through untouched as provision-native syntax.
 func TranslateJobPlan(job Job) ([]byte, error) {
 	steps := make([]*yaml.Node, 0, len(job.Steps))
 	for i := range job.Steps {
@@ -126,14 +121,8 @@ type rewrittenStep struct {
 	label  string
 }
 
-// classifyStep renders one codefort.yml step into a rewrittenStep. Recognizes
-// `run:` sugar, raw `shell: {cmd: "..."}`, raw `cmd: {argv: [...]}`, and raw
-// `assert: {http: {...}}` — mooncake's own shapes for those, in real or
-// historical (test fixture) use in codefort.yml. Anything else — an
-// unrecognized top-level key, or a shell/cmd/assert step already written in
-// provision's own shape (a plain-scalar `shell`, a bare-sequence `cmd`, an
-// assert.command/.expr) — passes through unchanged: classifyStep only
-// rewrites a shape it can positively identify as mooncake's, never guesses.
+// classifyStep renders one codefort.yml step into a rewrittenStep: `run:`
+// sugar becomes a shell step, anything else passes through unchanged.
 func classifyStep(node *yaml.Node) (rewrittenStep, error) {
 	n := node
 	if n.Kind == yaml.DocumentNode && len(n.Content) == 1 {
@@ -150,95 +139,7 @@ func classifyStep(node *yaml.Node) (rewrittenStep, error) {
 	}
 
 	key := n.Content[0].Value
-	val := n.Content[1]
-	switch key {
-	case "shell":
-		if cmd, ok := mooncakeShellCmd(val); ok {
-			return rewrittenStep{node: shellNode(cmd), action: "shell", label: cmd}, nil
-		}
-	case "cmd":
-		if argv, ok := mooncakeCmdArgv(val); ok {
-			return rewrittenStep{node: cmdNode(argv), action: "cmd", label: strings.Join(argv, " ")}, nil
-		}
-	case "assert":
-		a, ok, err := mooncakeHTTPAssert(val)
-		if err != nil {
-			return rewrittenStep{}, err
-		}
-		if ok {
-			return rewrittenStep{node: httpAssertNode(a), action: "assert", label: "assert " + a.URL}, nil
-		}
-	}
 	return rewrittenStep{node: node, action: key, label: key}, nil
-}
-
-// mooncakeShellCmd extracts cmd from mooncake's `shell: {cmd: "..."}` shape,
-// or reports ok=false for anything else (already provision-shaped, or
-// malformed — malformed is Validate's job to catch, not this one's).
-func mooncakeShellCmd(val *yaml.Node) (string, bool) {
-	if val.Kind != yaml.MappingNode || len(val.Content) != 2 || val.Content[0].Value != "cmd" {
-		return "", false
-	}
-	if val.Content[1].Kind != yaml.ScalarNode {
-		return "", false
-	}
-	return val.Content[1].Value, true
-}
-
-// mooncakeCmdArgv extracts argv from mooncake's `cmd: {argv: [...]}` shape.
-func mooncakeCmdArgv(val *yaml.Node) ([]string, bool) {
-	if val.Kind != yaml.MappingNode || len(val.Content) != 2 || val.Content[0].Value != "argv" {
-		return nil, false
-	}
-	seq := val.Content[1]
-	if seq.Kind != yaml.SequenceNode {
-		return nil, false
-	}
-	argv := make([]string, 0, len(seq.Content))
-	for _, item := range seq.Content {
-		if item.Kind != yaml.ScalarNode {
-			return nil, false
-		}
-		argv = append(argv, item.Value)
-	}
-	return argv, true
-}
-
-// httpAssertSpec is codefort.yml's mooncake-native assert.http shape.
-type httpAssertSpec struct {
-	URL      string
-	Contains string
-}
-
-// mooncakeHTTPAssert extracts url/status/contains from mooncake's
-// `assert: {http: {...}}` shape and validates it translates. provision has
-// no built-in HTTP prober (spec §6.7: assert takes command/expr only), so
-// this becomes a curl-based command assert (httpAssertNode) — see
-// docs/ops-provisioning.md's CI-runner section. Only status 200 is
-// supported: there is no single curl invocation that checks an arbitrary
-// status *and* a body substring at once (curl -f discards the body on a
-// non-2xx response), and every http assert in codefort.yml checks 200
-// (audited for #411) — a different status is a translation error, not a
-// silent wrong check.
-func mooncakeHTTPAssert(val *yaml.Node) (httpAssertSpec, bool, error) {
-	if val.Kind != yaml.MappingNode || len(val.Content) != 2 || val.Content[0].Value != "http" {
-		return httpAssertSpec{}, false, nil
-	}
-	var raw struct {
-		URL      string `yaml:"url"`
-		Status   int    `yaml:"status"`
-		Contains string `yaml:"contains"`
-	}
-	if err := val.Content[1].Decode(&raw); err != nil {
-		return httpAssertSpec{}, false, fmt.Errorf("assert.http: %w", err)
-	}
-	if raw.URL == "" {
-		return httpAssertSpec{}, false, fmt.Errorf("assert.http: url is required")
-	}
-	if raw.Status != 0 && raw.Status != 200 {
-		return httpAssertSpec{}, false, fmt.Errorf("assert.http: status %d not supported by the provision translator (only 200 — see docs/ops-provisioning.md)", raw.Status)
-	}
-	return httpAssertSpec{URL: raw.URL, Contains: raw.Contains}, true, nil
 }
 
 // shellNode builds a provision shell step: `{name, shell, changed_when:
@@ -252,44 +153,6 @@ func shellNode(cmd string) *yaml.Node {
 		scalar("shell"), scalar(cmd),
 		scalar("changed_when"), scalar("false"),
 	)
-}
-
-// cmdNode builds a provision cmd step: `{name, cmd: [...], changed_when:
-// "false"}` — same idempotency rule as shellNode.
-func cmdNode(argv []string) *yaml.Node {
-	items := make([]*yaml.Node, len(argv))
-	for i, a := range argv {
-		items[i] = scalar(a)
-	}
-	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: items}
-	return mapNode(
-		scalar("name"), scalar(strings.Join(argv, " ")),
-		scalar("cmd"), seq,
-		scalar("changed_when"), scalar("false"),
-	)
-}
-
-// httpAssertNode builds a provision command-form assert equivalent to
-// mooncake's `assert: {http: {url, status: 200, contains}}` — see
-// mooncakeHTTPAssert. assert never changes anything (spec §6.7), so unlike
-// shellNode/cmdNode it needs no changed_when.
-func httpAssertNode(a httpAssertSpec) *yaml.Node {
-	cmd := fmt.Sprintf("curl -sf %s", a.URL)
-	msg := fmt.Sprintf("%s did not return 200", a.URL)
-	if a.Contains != "" {
-		cmd = fmt.Sprintf("curl -sf %s | grep -q %s", a.URL, shellQuote(a.Contains))
-		msg = fmt.Sprintf("%s did not return 200 containing %q", a.URL, a.Contains)
-	}
-	return mapNode(
-		scalar("name"), scalar("assert "+a.URL),
-		scalar("assert"), mapNode(scalar("command"), scalar(cmd), scalar("msg"), scalar(msg)),
-	)
-}
-
-// shellQuote wraps s in single quotes for embedding in a generated shell
-// command line, escaping any single quote it contains.
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 func scalar(v string) *yaml.Node {
@@ -329,7 +192,36 @@ func inspectStep(node *yaml.Node) (runCmd string, isRun bool, err error) {
 		}
 		return val.Value, true, nil
 	}
-	return "", false, nil
+	return "", false, rejectMooncakeShape(node)
+}
+
+// rejectMooncakeShape fails a step written in one of mooncake's shapes, which
+// provision would otherwise reject mid-run with no hint of the fix.
+func rejectMooncakeShape(node *yaml.Node) error {
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, val := node.Content[i].Value, node.Content[i+1]
+		if val.Kind != yaml.MappingNode {
+			continue
+		}
+		switch {
+		case key == "shell":
+			return fmt.Errorf("`shell: {cmd: ...}` is mooncake's shape; use `run: \"<cmd>\"` or `shell: \"<cmd>\"`")
+		case key == "cmd":
+			return fmt.Errorf("`cmd: {argv: [...]}` is mooncake's shape; use `cmd: [...]`")
+		case key == "assert" && hasKey(val, "http"):
+			return fmt.Errorf("`assert: {http: ...}` is mooncake's shape; use `run: curl -sf <url> | grep -q <text>`")
+		}
+	}
+	return nil
+}
+
+func hasKey(m *yaml.Node, key string) bool {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return true
+		}
+	}
+	return false
 }
 
 func kindName(k yaml.Kind) string {

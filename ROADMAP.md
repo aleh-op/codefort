@@ -57,15 +57,7 @@ That is defensible (the frontmatter is the human-facing record, the table is
 the machine's) but it is undocumented, and it is why "every spec is draft"
 reads as a broken feature rather than an unused one.
 
-### 2. Finish mooncake → provision
-
-The last tie to the archived tool is the Go quality gate: `codefort.yml` execs
-`mooncake task ci`, and `ci/Dockerfile` bakes the binary into
-`codefort-ci:latest`. The unblocker is upstream — the go-quality → provision
-rewrite in `alehatsman/go-quality`. Background in
-[docs/ops-provisioning.md](docs/ops-provisioning.md).
-
-### 3. Rename: codefort → codefort
+### 2. Rename: codefort → codefort
 
 A total rebrand, decided 2026-09-12. Binaries become `codefortd` / `cf`, the CI
 manifest becomes `codefort.yml`, and the env prefix becomes `CODEFORT_` — all
@@ -74,7 +66,7 @@ cutover runbook: [docs/plan-rename-codefort.md](docs/plan-rename-codefort.md).
 
 Pure rename; no behavior moves with it.
 
-### 4. Smaller, unblocked
+### 3. Smaller, unblocked
 
 - No milestones. Labels + epics cover most of what they'd do — this only earns
   a slot if the epic rollup proves insufficient in practice.

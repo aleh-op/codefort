@@ -3,31 +3,11 @@
 # local-only (never pushed to a registry) and not auto-built, so a fresh box
 # or a `docker image prune` leaves them missing and the runner fails with
 # `docker run … exit status 125 (pull access denied)`. This task rebuilds
-# them from ci/ + agent/, compiling the git-ignored binary build inputs first.
-# See ci/README.md and agent/README.md.
+# them from ci/; the git-ignored ci/provision build input must already be in
+# place. See ci/README.md.
 description: build the CI container images (codefort-ci + codefort-ci-dev) the runner needs
 
 steps:
-  # vars_file loads values raw (unrendered) — a `{{ home }}`-containing
-  # value from a file never gets a second render pass (provision spec
-  # §3.3). An inline `vars:` step's values ARE rendered, so home-anchored
-  # paths live here, not in a shared vars_file (confirmed with Provision
-  # master mind, cf issue #410).
-  # Override per-box with --var mooncake_src=/other/path (--var wins over
-  # a vars: step per spec §3.3's precedence order).
-  - vars:
-      mooncake_src: "{{ home }}/projects/mooncake"
-
-  # ci/mooncake (git-ignored build input): the static mooncake the runner
-  # execs inside every CI container (until #411 swaps that to provision).
-  - name: build ci/mooncake
-    shell: |
-      set -eu
-      test -d "{{ mooncake_src }}" || { echo "mooncake checkout not found at {{ mooncake_src }} — pass --var mooncake_src=/path/to/mooncake"; exit 1; }
-      CGO_ENABLED=0 go -C "{{ mooncake_src }}" build -o "$(pwd)/ci/mooncake" ./cmd
-      echo "built ci/mooncake"
-    changed_when: "false"
-
   - name: build codefort-ci image
     cmd: [docker, build, -t, "codefort-ci:latest", "ci/"]
     changed_when: "false"

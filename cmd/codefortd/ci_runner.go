@@ -962,13 +962,11 @@ type dockerSession struct {
 // openDockerSession starts the per-job container. The workspace is bind-mounted
 // at /work and the container runs as the codefortd uid:gid so files it writes
 // stay owned by codefortd (root-owned files would break workspace cleanup). The
-// image must be glibc-based and carry `provision` on PATH (see ci/Dockerfile);
-// `mooncake` stays on PATH too as long as the `quality` job's `mooncake task
-// ci` shell-out is in scope (#411 explicitly excludes the goq/tq rewrite).
+// image must be glibc-based and carry `provision` on PATH (see ci/Dockerfile).
 //
 // Host reachability (host.docker.internal -> the host gateway, same mapping the
 // agent path uses) lets a job reach this codefort — needed by the `smoke` job's
-// (translated) http asserts, which hit host.docker.internal:8080 directly.
+// curl checks, which hit host.docker.internal:8080 directly.
 func openDockerSession(ctx context.Context, logger *slog.Logger, name, workDir, image string, extraVols []string) (jobSession, error) {
 	args := []string{
 		"run", "-d", "--rm",

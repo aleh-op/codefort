@@ -3,14 +3,15 @@
 # The base image (ci/Dockerfile, codefort-ci:latest) is deliberately
 # toolchain-free; this derives from it and adds the Go + Node toolchains
 # codefort's pipeline needs (go build/test/vet/fmt, web build) plus the
-# static-analysis toolchain the go-quality gate shells out to. It still
-# carries provision + mooncake + git from the base — provision is what the
-# runner execs inside the container (#411); mooncake stays for the `quality`
-# job's own `mooncake task ci` shell-out.
+# static-analysis toolchain the go-quality gate shells out to. It carries
+# provision + git from the base — provision is what the runner execs inside
+# the container.
 #
-# `mooncake task ci` (go-quality module) runs golangci-lint/govulncheck/gocyclo/
-# dupl, so those are baked here at pinned versions; dupl-report.sh pipes through
-# python3, so python3 is installed too. goda is optional (the gate skips it).
+# The `quality` job's go-quality gate (tasks/go-ci.yml) runs golangci-lint/
+# govulncheck/gocyclo/dupl, and tasks/go-tools.yml checks for gosec/goda/
+# deadcode too, so all seven are baked here at pinned versions — with every
+# tool present, go-tools.yml skips its unpinned `go install @latest`.
+# dupl-report.sh pipes through python3, so python3 is installed too.
 #
 # Pin toolchains via official tarballs (apt's Go lags codefort's go.mod). Jobs
 # run as the codefortd uid:gid with no home dir, so HOME/GOCACHE/GOPATH point at
@@ -31,6 +32,9 @@ ARG GOLANGCI_LINT_VERSION=v2.12.2
 ARG GOVULNCHECK_VERSION=v1.3.0
 ARG GOCYCLO_VERSION=v0.6.0
 ARG DUPL_VERSION=v1.1.0
+ARG GOSEC_VERSION=v2.30.0
+ARG GODA_VERSION=v0.10.2
+ARG DEADCODE_VERSION=v0.53.0
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates gnupg python3 \
@@ -65,10 +69,16 @@ RUN CGO_ENABLED=0 GOBIN=/usr/local/bin go install \
       "github.com/fzipp/gocyclo/cmd/gocyclo@${GOCYCLO_VERSION}" \
  && CGO_ENABLED=0 GOBIN=/usr/local/bin go install \
       "github.com/mibk/dupl@${DUPL_VERSION}" \
+ && CGO_ENABLED=0 GOBIN=/usr/local/bin go install \
+      "github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION}" \
+ && CGO_ENABLED=0 GOBIN=/usr/local/bin go install \
+      "github.com/loov/goda@${GODA_VERSION}" \
+ && CGO_ENABLED=0 GOBIN=/usr/local/bin go install \
+      "golang.org/x/tools/cmd/deadcode@${DEADCODE_VERSION}" \
  && go clean -cache -modcache \
  && rm -rf /tmp/go /tmp/.cache
 
-RUN go version && node --version && provision --version && mooncake --version && python3 --version && docker --version \
- && for t in golangci-lint govulncheck gocyclo dupl; do \
+RUN go version && node --version && provision --version && python3 --version && docker --version \
+ && for t in golangci-lint govulncheck gocyclo dupl gosec goda deadcode; do \
       command -v "$t" >/dev/null || { echo "missing tool: $t" >&2; exit 1; }; \
     done
