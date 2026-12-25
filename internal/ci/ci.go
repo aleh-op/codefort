@@ -5,9 +5,8 @@
 // owns that DAG. provision itself is flat — it executes a top-level *list of
 // steps* (a mapping root is a component, not a plan — provision spec §3). So
 // translation is per-job: one job's steps become one provision plan file.
-// `run: "<cmd>"` is sugar for a shell step; mooncake's own raw shell/cmd/
-// assert-http shapes (codefort.yml's legacy authoring surface) are rewritten to
-// provision's native syntax; any other raw step passes through untouched.
+// `run: "<cmd>"` is sugar for a shell step; any other raw step is provision
+// syntax and passes through untouched.
 package ci
 
 import (
@@ -91,7 +90,7 @@ type Job struct {
 	// that build or manage container images (DinD-lite). No effect under host
 	// isolation (CODEFORT_CI_ISOLATION=none).
 	DockerSocket bool `yaml:"docker_socket"`
-	// Steps stay as raw YAML nodes so raw mooncake steps survive translation
+	// Steps stay as raw YAML nodes so raw provision steps survive translation
 	// untouched and `run:` sugar can be rewritten precisely.
 	Steps []yaml.Node `yaml:"steps"`
 }

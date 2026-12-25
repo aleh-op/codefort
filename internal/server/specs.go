@@ -254,35 +254,6 @@ func specListItem(specPath string, content []byte) api.SpecListItem {
 	}
 }
 
-// specSectionAt returns the title of the spec heading enclosing line — the
-// nearest heading at or before it — or "" when the spec can't be read/parsed or
-// nothing precedes the line. Parsed sections are cached per path so a spec with
-// several hits is read once.
-func (s *Server) specSectionAt(
-	ctx context.Context,
-	repoDir, ref, specPath string,
-	line int,
-	cache map[string][]specs.Section,
-) string {
-	secs, ok := cache[specPath]
-	if !ok {
-		// Cache even on failure (nil) so a bad spec isn't re-read per hit.
-		if content, err := gitOutput(ctx, repoDir, "cat-file", "blob", ref+":"+specPath); err == nil {
-			if spec, perr := specs.Parse(specPath, content); perr == nil {
-				secs = spec.Sections
-			}
-		}
-		cache[specPath] = secs
-	}
-	title, best := "", 0
-	for _, sec := range secs {
-		if sec.Line <= line && sec.Line >= best {
-			title, best = sec.Title, sec.Line
-		}
-	}
-	return title
-}
-
 // zeroOID is git's "ref must not exist" sentinel for an update-ref CAS — used to
 // create a branch atomically (fails if something raced us to create it).
 const zeroOID = "0000000000000000000000000000000000000000"

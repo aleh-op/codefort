@@ -1,4 +1,3 @@
-# Build inputs copied in before `docker build` — produced from mooncake/
-# provision checkouts, not source. See README.md.
-/mooncake
+# Build input copied in before `docker build` — produced from a provision
+# checkout, not source. See README.md.
 /provision

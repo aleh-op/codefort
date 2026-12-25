@@ -1,0 +1,6 @@
+description: golangci-lint (gosec, staticcheck, cyclop, revive, …) with the repo's .golangci.yml
+
+# goq/lint. The checkout is tasks/go-tools.yml's job and the pin lives there.
+steps:
+  - name: lint
+    use: "{{ home }}/.cache/provision/tools/go-quality/lint.yml"

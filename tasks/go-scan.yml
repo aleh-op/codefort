@@ -1,0 +1,6 @@
+description: security scan — golangci-lint then govulncheck
+
+# goq/scan. The checkout is tasks/go-tools.yml's job and the pin lives there.
+steps:
+  - name: scan
+    use: "{{ home }}/.cache/provision/tools/go-quality/scan.yml"

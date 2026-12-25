@@ -167,7 +167,7 @@ The client honors `CODEFORT_TOKEN` (identity) and `CODEFORT_SERVER`
 ## Development
 
 ```bash
-git clone https://github.com/alehatsman/codefort.git
+git clone https://github.com/aleh-op/codefort.git
 cd codefort
 
 go run ./cmd/codefortd serve        # run the server

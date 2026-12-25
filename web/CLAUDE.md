@@ -3,7 +3,7 @@
 Vite + React 19 SPA. Read this before adding or editing components.
 
 How the UI is split into pieces and styled is the fleet's
-[ts-quality docs/UI.md](https://github.com/alehatsman/ts-quality/blob/main/docs/UI.md):
+[ts-quality docs/UI.md](https://github.com/aleh-op/ts-quality/blob/main/docs/UI.md):
 BEM strictly, shared blocks in one base stylesheet, promote a primitive on the second
 consumer, domain→presentation mapping stays in the feature, tokens on `:root`,
 motion and a11y rules, no utility framework / CSS-in-JS / CSS modules. This file is

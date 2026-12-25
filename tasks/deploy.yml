@@ -1,7 +1,8 @@
 # Fast dev-loop deploy of the CURRENT working tree — bypasses the
-# HEAD-gated `mooncake apply -t codefort` in dotfiles. Rebuilds both
-# binaries + the web UI (served from web/dist via CODEFORT_WEB_DIR),
-# reinstalls to ~/.local/bin, and restarts the live service. Does not
+# HEAD-gated codefort component in dotfiles (`provision apply
+# ~/dotfiles/main_pc.yml`). Rebuilds both binaries + the web UI (served
+# from web/dist via CODEFORT_WEB_DIR), reinstalls to ~/.local/bin, and
+# restarts the live service. Does not
 # touch the .sha sidecar, so a later `apply` still reconciles to HEAD.
 #
 # Shared-prod safety (#300): binaries install to one shared path and the
@@ -38,7 +39,7 @@ steps:
       if [ "$head" != "$tip" ]; then
         echo "REFUSING DEPLOY (#300): HEAD ($head) != $upstream ($tip)." >&2
         echo "This checkout is not level with canonical main; deploying would silently regress shared prod." >&2
-        echo "Reconcile (git pull --ff-only / git push), or run the HEAD-gated 'mooncake apply -t codefort' from dotfiles." >&2
+        echo "Reconcile (git pull --ff-only / git push), or run the HEAD-gated codefort component from dotfiles." >&2
         exit 1
       fi
       echo "deploy guard ok: HEAD == $upstream ($tip)"

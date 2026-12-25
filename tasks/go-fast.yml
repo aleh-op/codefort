@@ -1,0 +1,6 @@
+description: fast pre-commit Go gate — vet, tidy, gofmt and ai-lint over staged files, budget, .golangci.yml drift
+
+# goq/fast. The checkout is tasks/go-tools.yml's job and the pin lives there.
+steps:
+  - name: fast
+    use: "{{ home }}/.cache/provision/tools/go-quality/fast.yml"

@@ -4,27 +4,13 @@ When CI runs with container isolation (the default — `CODEFORT_CI_ISOLATION=do
 codefortd executes each job inside a throwaway container as one streamed
 `docker exec <container> provision apply /work/<job>.plan.yml --json` (#411).
 So **every image used for CI must carry `provision` (and `git`) on PATH.**
-`mooncake` stays too, as long as the `quality` job's own `mooncake task ci`
-shell-out is in scope — #411 explicitly excludes rewriting the goq/tq gate
-itself as native provision plans; that's a separate, deferred follow-up.
-`curl` is needed too: a job using `assert: {http: {...}}` (mooncake's own
-shape — provision's `assert` has no HTTP prober) translates to a curl-based
-command assert, so any image running one needs `curl` on PATH. This
-directory builds the default image, `codefort-ci:latest`.
+`curl` is baked in too: provision has no HTTP prober, so an HTTP check is a
+`run: curl -sf <url> | grep -q <text>` step. This directory builds the
+default image, `codefort-ci:latest`.
 
 ## Build
 
-1. **Produce a static `mooncake` binary** into `ci/mooncake`. A static build
-   (`CGO_ENABLED=0`) runs regardless of the base image's libc:
-
-   ```sh
-   # from a mooncake checkout
-   CGO_ENABLED=0 go build -o /path/to/codefort/ci/mooncake ./cmd
-   ```
-
-   `ci/mooncake` is git-ignored — it's a build input, not source.
-
-2. **Produce a `provision` binary** into `ci/provision`:
+1. **Produce a `provision` binary** into `ci/provision`:
 
    ```sh
    # from a provision checkout
@@ -36,14 +22,14 @@ directory builds the default image, `codefort-ci:latest`.
    `codefort-ci:latest` is `debian:stable-slim` (glibc). `ci/provision` is
    git-ignored — it's a build input, not source.
 
-3. **Build the image** from the cf repo root:
+2. **Build the image** from the cf repo root:
 
    ```sh
    docker build -t codefort-ci:latest ci/
    ```
 
-The `mooncake --version` / `provision --version` steps in the Dockerfile fail
-the build early if either binary is missing or not executable in the image.
+The `provision --version` step in the Dockerfile fails the build early if the
+binary is missing or not executable in the image.
 
 ## Configuration
 
@@ -97,7 +83,8 @@ Scope of the base image is isolation only — it deliberately bundles no languag
 toolchains. Add what your jobs need in a derived image.
 
 `ci/Dockerfile.dev` builds one such image, `codefort-ci-dev:latest` (base + Go +
-Node), which codefort's own `codefort.yml` runs on:
+Node + the go-quality gate's static-analysis tools), which codefort's own
+`codefort.yml` runs on:
 
 ```sh
 docker build -t codefort-ci-dev:latest -f ci/Dockerfile.dev ci/
